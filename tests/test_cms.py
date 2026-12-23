@@ -6,6 +6,7 @@ import zipfile
 from datetime import date
 from pathlib import Path
 
+import httpx
 import pytest
 
 from rag.sources import cms
@@ -66,10 +67,10 @@ def test_parse_keeps_structure(archive: Path) -> None:
         "a b",
     ]
     assert "OLD RULE" not in widget.text
-    assert (widget.source_id, widget.version, widget.retired_on) == ("ncd-1", 2, None)
+    assert (widget.source_id, widget.version, widget.version_ended_on) == ("ncd-1", 2, None)
     assert widget.source_url.endswith("ncdid=1")
     assert gadget.categories == frozenset()
-    assert gadget.retired_on == date(2021, 6, 30)
+    assert gadget.version_ended_on == date(2021, 6, 30)
     assert "Termination date: 2021-06-30" in gadget.text
 
 
@@ -83,3 +84,29 @@ def test_download_reuses_local_copy_and_warns_on_change(
     (tmp_path / "ncd.zip").write_bytes(b"two")
     with pytest.warns(UserWarning, match="changed"):
         cms.download(tmp_path)
+
+
+def test_newest_version_in_effect_wins() -> None:
+    def row(version: str, effective: str) -> dict[str, str]:
+        return {"NCD_id": "1", "NCD_vrsn_num": version, "NCD_efctv_dt": effective}
+
+    rows = [row("3", "2026-01-01"), row("2", "2019-01-01"), row("4", "2999-01-01")]
+    assert [r["NCD_vrsn_num"] for r in cms._current_versions(rows)] == ["3"]
+
+
+def test_refresh_keeps_the_old_copy_if_the_download_is_bad(
+    archive: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    directory = archive.parent
+    good = archive.read_bytes()
+    cms.download(directory)
+    cms.mark_loaded(directory)
+    loaded = cms.data_as_of(directory)
+
+    def bad(*args: object, **kwargs: object) -> httpx.Response:
+        return httpx.Response(200, content=b"<html>error</html>", request=httpx.Request("GET", "x:/"))
+
+    monkeypatch.setattr(cms.httpx, "get", bad)
+    with pytest.raises(zipfile.BadZipFile):
+        cms.download(directory, refresh=True)
+    assert archive.read_bytes() == good and cms.data_as_of(directory) == loaded

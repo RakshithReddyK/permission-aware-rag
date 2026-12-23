@@ -12,5 +12,5 @@ class Document:
     text: str
     source_url: str
     effective_on: date | None
-    retired_on: date | None
+    version_ended_on: date | None
     categories: frozenset[str]

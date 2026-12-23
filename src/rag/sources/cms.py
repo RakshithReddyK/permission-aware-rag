@@ -18,6 +18,7 @@ from bs4 import BeautifulSoup
 from rag.sources import Document
 
 URL = "https://downloads.cms.gov/medicare-coverage-database/downloads/exports/ncd.zip"
+DIRECTORY = Path("data/cms")
 POLICY_URL = "https://www.cms.gov/medicare-coverage-database/view/ncd.aspx?ncdid="
 BLOCK_TAGS = ["p", "div", "li", "ul", "ol", "table", "tr", "h1", "h2", "h3", "h4", "h5", "h6"]
 # Revision history is left out on purpose: it describes rules that no longer apply.
@@ -29,26 +30,42 @@ SECTIONS = [
 ]
 
 
-def download(directory: Path = Path("data/cms")) -> Path:
-    """Return the local archive, fetching it only if missing. CMS updates it weekly."""
+def download(directory: Path = DIRECTORY, refresh: bool = False) -> Path:
+    """Return the local archive, fetching it if missing or asked to. CMS updates it weekly."""
     archive, record = directory / "ncd.zip", directory / "ncd.meta.json"
     previous = json.loads(record.read_text()) if record.exists() else None
-    if not archive.exists():
+    fetched = refresh or not archive.exists()
+    if fetched:
         response = httpx.get(URL, follow_redirects=True, timeout=120)
         response.raise_for_status()
+        with zipfile.ZipFile(io.BytesIO(response.content)) as check:
+            check.getinfo("ncd_csv.zip")  # a bad download must not replace a good copy
         directory.mkdir(parents=True, exist_ok=True)
         archive.write_bytes(response.content)
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-    if previous and previous["sha256"] != digest:
+    changed = bool(previous) and previous["sha256"] != digest
+    if changed:
         warnings.warn(
             f"NCD data changed since {previous['downloaded']}: eval labels may no longer match",
             stacklevel=2,
         )
-    if not previous or previous["sha256"] != digest:
+    if fetched or changed or not previous:
         record.write_text(
             json.dumps({"sha256": digest, "downloaded": datetime.now(UTC).date().isoformat()})
         )
     return archive
+
+
+def mark_loaded(directory: Path = DIRECTORY) -> None:
+    """Call once the database holds this download, so the date shown is not ahead of it."""
+    downloaded = json.loads((directory / "ncd.meta.json").read_text())["downloaded"]
+    (directory / "loaded.json").write_text(json.dumps({"downloaded": downloaded}))
+
+
+def data_as_of(directory: Path = DIRECTORY) -> str | None:
+    """Download date of the CMS data the database holds."""
+    loaded = directory / "loaded.json"
+    return json.loads(loaded.read_text())["downloaded"] if loaded.exists() else None
 
 
 def html_to_text(html: str) -> str:
@@ -72,6 +89,21 @@ def _day(value: str) -> date | None:
     return datetime.fromisoformat(value).date() if value.strip() else None
 
 
+def _current_versions(rows: list[dict[str, str]]) -> list[dict[str, str]]:
+    """One row per policy: the newest version already in effect, else the newest.
+    The table holds one row per version, so a later export may carry several."""
+    today = datetime.now(UTC).date()
+
+    def rank(row: dict[str, str]) -> tuple[bool, int]:
+        return (_day(row["NCD_efctv_dt"]) or date.min) <= today, int(row["NCD_vrsn_num"])
+
+    best: dict[str, dict[str, str]] = {}
+    for row in rows:
+        if row["NCD_id"] not in best or rank(row) > rank(best[row["NCD_id"]]):
+            best[row["NCD_id"]] = row
+    return list(best.values())
+
+
 def parse(archive: Path) -> list[Document]:
     csv.field_size_limit(10**8)
     with zipfile.ZipFile(archive) as outer:
@@ -87,13 +119,13 @@ def parse(archive: Path) -> list[Document]:
         categories.setdefault(key, set()).add(names[r["bnft_ctgry_cd"]])
 
     documents = []
-    for r in rows("ncd_trkg.csv"):
+    for r in _current_versions(rows("ncd_trkg.csv")):
         title = f"NCD {r['NCD_mnl_sect']}: {html_to_text(r['NCD_mnl_sect_title'])}"
         found = frozenset(categories.get((r["NCD_id"], r["NCD_vrsn_num"]), ()))
-        effective, retired = _day(r["NCD_efctv_dt"]), _day(r["NCD_trmntn_dt"])
+        effective, ended = _day(r["NCD_efctv_dt"]), _day(r["NCD_trmntn_dt"])
         parts = [title]
-        if retired:
-            parts.append(f"Termination date: {retired.isoformat()}")
+        if ended:
+            parts.append(f"Termination date: {ended.isoformat()}")
         if found:
             parts.append(f"Benefit categories: {', '.join(sorted(found))}")
         for heading, column in SECTIONS:
@@ -107,7 +139,7 @@ def parse(archive: Path) -> list[Document]:
                 text="\n".join(parts),
                 source_url=POLICY_URL + r["NCD_id"],
                 effective_on=effective,
-                retired_on=retired,
+                version_ended_on=ended,
                 categories=found,
             )
         )

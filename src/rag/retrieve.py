@@ -29,7 +29,7 @@ class Passage:
     source_id: str
     title: str
     source_url: str | None
-    retired_on: date | None
+    version_ended_on: date | None
     ordinal: int
     text: str
     distance: float  # cosine: 0 is identical
@@ -69,7 +69,7 @@ def embed_question(question: str) -> list[float]:
 # (SELECT ...) and EXISTS rather than joins to the grant tables: a passage granted to two
 # of the user's roles must still appear once.
 _SEARCH = """
-SELECT c.id, d.source_id, d.title, d.source_url, d.retired_on, c.ordinal, c.text,
+SELECT c.id, d.source_id, d.title, d.source_url, d.version_ended_on, c.ordinal, c.text,
        c.embedding <=> %(question)s::vector AS distance
 FROM chunks c
 JOIN documents d ON d.tenant_id = c.tenant_id AND d.id = c.document_id
@@ -116,29 +116,38 @@ def retrieve(
     return [Passage(*row) for row in rows]
 
 
+def demo_users(conn: psycopg.Connection, tenant: str) -> list[tuple[str, UUID, UUID]]:
+    """(name, tenant_id, user_id) for each synthetic user, logged in with their token."""
+    tokens = json.loads(Path("data/tokens.json").read_text())
+    users = []
+    for name, token in tokens.items():
+        if not name.startswith(f"{tenant}/"):
+            continue
+        who = conn.execute(
+            "SELECT * FROM authenticate(%s)", (seed.token_hash(token),)
+        ).fetchone()
+        if who is None:
+            raise SystemExit("token not recognised: run rag.seed again")
+        users.append((name, *who))
+    if not users:
+        raise SystemExit(f"no users for tenant {tenant}")
+    return users
+
+
 def main() -> None:
-    """Ask one question as every demo user of a tenant and compare what each gets back."""
+    """Show which passages each demo user of a tenant gets for one question."""
     if len(sys.argv) != 3:
         raise SystemExit('usage: python -m rag.retrieve <tenant> "question"')
     tenant, question = sys.argv[1:]
-    tokens = json.loads(Path("data/tokens.json").read_text())
-    users = {name: token for name, token in tokens.items() if name.startswith(f"{tenant}/")}
-    if not users:
-        raise SystemExit(f"no users for tenant {tenant}")
     try:
         vector = embed_question(question)
     except EmbeddingUnavailable as error:
         raise SystemExit(str(error)) from None
     url = os.environ.get("DATABASE_APP_URL", seed.DEV_DB + " user=app")
     with psycopg.connect(url, autocommit=True) as conn:
-        for name, token in users.items():
-            who = conn.execute(
-                "SELECT * FROM authenticate(%s)", (seed.token_hash(token),)
-            ).fetchone()
-            if who is None:
-                raise SystemExit("token not recognised: run rag.seed again")
+        for name, tenant_id, user_id in demo_users(conn, tenant):
             print(f"===== {name}")
-            for passage in retrieve(conn, *who, vector, k=3):
+            for passage in retrieve(conn, tenant_id, user_id, vector, k=3):
                 print(f"  {passage.distance:.3f} {passage.source_id} #{passage.ordinal}: "
                       f"{' '.join(passage.text.split())[:150]}")
 

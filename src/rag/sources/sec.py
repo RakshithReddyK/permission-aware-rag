@@ -191,7 +191,7 @@ def parse(ticker: str, directory: Path = DIRECTORY) -> list[Document]:
                 text=f"{title}\n{body}",
                 source_url=meta["url"],
                 effective_on=date.fromisoformat(meta["filed"]),
-                retired_on=None,
+                version_ended_on=None,
                 categories=frozenset({f"Item {item}"}),
             )
         )

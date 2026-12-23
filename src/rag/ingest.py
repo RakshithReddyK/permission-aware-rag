@@ -1,11 +1,12 @@
 """Chunk, embed and store documents. Safe to re-run: unchanged documents are skipped.
 
     infra/dev-db.sh && uv run python -m rag.seed     # once
-    uv run --env-file .env python -m rag.ingest
+    uv run --env-file .env python -m rag.ingest            # --refresh: new CMS data
 """
 
 import os
 import re
+import sys
 import time
 from collections.abc import Callable
 
@@ -206,21 +207,25 @@ def ingest_tenant(
     return {"embedded": len(changed), "unchanged": len(unchanged), "deleted": deleted}
 
 
-def parse_sources() -> dict[str, list[Document]]:
+def parse_sources(refresh: bool = False) -> dict[str, list[Document]]:
     if missing := [t for t in sec.FILERS if not (sec.DIRECTORY / f"{t}.htm").exists()]:
         raise SystemExit(f"Missing filings {missing}: run python -m rag.sources.sec first")
     return {
-        seed.INSURER: cms.parse(cms.download()),
+        seed.INSURER: cms.parse(cms.download(refresh=refresh)),
         seed.BANK: [document for ticker in sec.FILERS for document in sec.parse(ticker)],
     }
 
 
 def main() -> None:
-    sources = parse_sources()  # everything parses before anything changes
+    if sys.argv[1:] not in ([], ["--refresh"]):
+        raise SystemExit("usage: python -m rag.ingest [--refresh]")
+    sources = parse_sources(refresh=bool(sys.argv[1:]))  # everything parses before anything changes
     url = os.environ.get("DATABASE_INGEST_URL", seed.DEV_DB + " user=ingest")
     with psycopg.connect(url, autocommit=True) as conn:
         for tenant, documents in sources.items():
             result = ingest_tenant(conn, tenant, documents)
+            if tenant == seed.INSURER:
+                cms.mark_loaded()
             with conn.transaction():
                 _set_tenant(conn, tenant)
                 (stored, passages) = conn.execute(

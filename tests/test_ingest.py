@@ -16,7 +16,7 @@ from rag.sources import Document
 def _doc(source_id: str, text: str, *categories: str) -> Document:
     return Document(
         source_id=source_id, version=1, title=f"Title {source_id}", text=text,
-        source_url="https://example.invalid", effective_on=None, retired_on=None,
+        source_url="https://example.invalid", effective_on=None, version_ended_on=None,
         categories=frozenset(categories or ["Drugs and Biologicals"]),
     )
 

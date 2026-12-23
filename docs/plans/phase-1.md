@@ -35,6 +35,8 @@ ADRs 001-003 are written; there is no code yet. Phase 1 builds the smallest end-
 - Each citation's `search_result_index` maps to a chunk retrieved in this request.
 - No chunks or no valid citations means refusal. Same wording for "no evidence" and "no access".
 - Prompt treats passages as data, never instructions. No JSON-only output (it can lose citations).
+- Decided in step 8: if the passages answer only part of a question, answer that part with citations and say what is missing. The model replies `NOT_FOUND` when they answer none of it.
+- CMS's termination date means that version ended, not that the policy was withdrawn. Passages are labelled `VERSION ENDED`, the column is `version_ended_on`, and insurer answers show when the CMS export was downloaded, and that it may lag the website.
 
 **Traces.** One per request: auth, retrieval, model, prompt version, tokens, cost, chunk IDs, refusal reason. No passage or question text leaves the machine through traces. Free-plan limits: check at step 10.
 
@@ -85,4 +87,4 @@ Hybrid search, reranking, vector index, LLM judge, CI gate, PII and injection gu
 - Questions and retrieved passages go to Voyage and Anthropic (public documents, synthetic users).
 
 ## Cost
-About $0.03 per 30-question run, assuming 5K tokens in and 1K out per question (estimate). Voyage and Langfuse on free allowances. Well under the $15 monthly cap.
+About $0.05 per 30-question run: step 8's live runs used 7.7K-10.9K tokens in, $0.0009-$0.0019 per answer. Voyage and Langfuse on free allowances. Well under the $15 monthly cap.

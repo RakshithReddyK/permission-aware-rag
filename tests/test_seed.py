@@ -15,7 +15,7 @@ def _doc(source_id: str, *categories: str) -> Document:
     return Document(
         source_id=source_id, version=1, title=source_id, text="made up",
         source_url="https://example.invalid/" + source_id, effective_on=date(2020, 1, 1),
-        retired_on=None, categories=frozenset(categories),
+        version_ended_on=None, categories=frozenset(categories),
     )
 
 

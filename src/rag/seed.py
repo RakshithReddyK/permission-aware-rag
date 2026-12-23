@@ -93,13 +93,13 @@ def load_documents(
         for doc, roles in documents:
             (document_id,) = ingest.execute(
                 "INSERT INTO documents (tenant_id, source_id, version, title, source_url, "
-                "effective_on, retired_on) VALUES (%s, %s, %s, %s, %s, %s, %s) "
+                "effective_on, version_ended_on) VALUES (%s, %s, %s, %s, %s, %s, %s) "
                 "ON CONFLICT (tenant_id, source_id) DO UPDATE SET "
                 "version = excluded.version, title = excluded.title, "
                 "source_url = excluded.source_url, effective_on = excluded.effective_on, "
-                "retired_on = excluded.retired_on RETURNING id",
+                "version_ended_on = excluded.version_ended_on RETURNING id",
                 (tenant_id, doc.source_id, doc.version, doc.title, doc.source_url,
-                 doc.effective_on, doc.retired_on),
+                 doc.effective_on, doc.version_ended_on),
             ).fetchone()
             ingest.execute(
                 "DELETE FROM document_roles WHERE tenant_id = %s AND document_id = %s",

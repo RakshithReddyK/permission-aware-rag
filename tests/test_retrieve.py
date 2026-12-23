@@ -41,7 +41,7 @@ def _doc(source_id: str, categories: frozenset[str]) -> Document:
     return Document(
         source_id=source_id, version=1, title=source_id, text=source_id,
         source_url=f"https://example.invalid/{source_id}", effective_on=None,
-        retired_on=date(2020, 1, 1) if source_id == "drug" else None, categories=categories,
+        version_ended_on=date(2020, 1, 1) if source_id == "drug" else None, categories=categories,
     )
 
 
@@ -139,7 +139,7 @@ def test_revoked_role_is_gone_on_the_next_request(
 
 def test_passage_carries_link_and_retirement(users: dict, conn: psycopg.Connection) -> None:
     (passage,) = retrieve.retrieve(conn, *users["pharmacy_reviewer"], QUESTION)
-    assert passage.retired_on == date(2020, 1, 1)
+    assert passage.version_ended_on == date(2020, 1, 1)
     assert passage.source_url == "https://example.invalid/drug"
 
 

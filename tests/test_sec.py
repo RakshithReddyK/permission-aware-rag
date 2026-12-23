@@ -56,6 +56,11 @@ def test_doubtful_split_is_refused(missing: str) -> None:
         sec.split_items(sec.filing_text(_filing(drop=missing)))
 
 
+def test_footers_go_but_table_values_stay() -> None:
+    body = "a\n15\nTable of Contents\nTotal\n42\nb\nACME BANK, INC.\n16\n17"
+    assert sec.strip_furniture(body, "Acme Bank Inc") == "a\nTotal\n42\nb"
+
+
 def test_pick_filing_takes_the_right_year_and_form() -> None:
     recent = {
         "form": ["10-Q", "10-K", "10-K"],

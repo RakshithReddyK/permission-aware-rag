@@ -36,7 +36,11 @@ No quality comparison on our documents exists for any of these.
 - **Decision:** send data without opting out. Everything in this project is public or synthetic, so it does no harm if Voyage keeps it or trains on it.
 - Opting out needs a payment method and an Admin. It covers content sent after the opt-out; earlier content is deleted only on request.
 - Private or sensitive data: add a payment method and opt out before sending anything, or use a compliant service.
-- Rate limits without a payment method are not stated on the rate limits page, so ingest must handle 429 responses.
+- Without a payment method the limits are 3 requests and 10,000 tokens a minute (Voyage's own 429 message, 2026-12-22; the rate limits page does not state them). **Decision:** no card for now. Ingest sends small requests and waits on 429.
+
+## What gets embedded
+- **Decision:** the document title plus the passage is embedded; only the passage is stored. A passage from the middle of a 10-K often does not name the bank.
+- Phase 3: measure retrieval without the title to show what it added.
 - Free tokens do not apply to the Batch API.
 
 ## Switch when

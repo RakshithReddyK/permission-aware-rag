@@ -1,8 +1,8 @@
-"""Load SYNTHETIC tenants, users, roles and permissions, then the public documents.
+"""SYNTHETIC tenants, users, roles and permissions. rag.ingest loads the documents.
 
 No real company, person or permission is represented here.
 
-    DATABASE_ADMIN_URL=... DATABASE_INGEST_URL=... uv run python -m rag.seed
+    uv run python -m rag.seed
 """
 
 import hashlib
@@ -10,17 +10,17 @@ import json
 import os
 import secrets
 from collections.abc import Iterable
-from datetime import date
 from pathlib import Path
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 import psycopg
 
-from rag.sources import Document, cms, sec
+from rag.sources import Document
 
 # Synthetic access rules: role -> document categories it may read, None meaning every
 # document. Categories are CMS benefit categories (insurer) or 10-K Items (bank).
 INSURER, BANK = "demo-insurer", "demo-bank"
+DEV_DB = "host=127.0.0.1 port=5434 dbname=postgres"  # infra/dev-db.sh
 INSURER_ROLES: dict[str, frozenset[str] | None] = {
     "claims_reviewer": None,
     "equipment_coordinator": frozenset({"Durable Medical Equipment", "Prosthetic Devices"}),
@@ -120,25 +120,10 @@ def write_tokens(tokens: dict[str, str], path: Path = Path("data/tokens.json")) 
 
 
 def main() -> None:
-    # Parse everything first, so a bad file stops the run before any token changes.
-    if missing := [t for t in sec.FILERS if not (sec.DIRECTORY / f"{t}.htm").exists()]:
-        raise SystemExit(f"Missing filings {missing}: run python -m rag.sources.sec first")
-    documents = {
-        INSURER: cms.parse(cms.download()),
-        BANK: [document for ticker in sec.FILERS for document in sec.parse(ticker)],
-    }
-    with psycopg.connect(os.environ["DATABASE_ADMIN_URL"], autocommit=True) as admin:
+    url = os.environ.get("DATABASE_ADMIN_URL", DEV_DB + " user=postgres")
+    with psycopg.connect(url, autocommit=True) as admin:
         write_tokens(seed_identities(admin))
-    with psycopg.connect(os.environ["DATABASE_INGEST_URL"], autocommit=True) as ingest:
-        for tenant, docs in documents.items():
-            load_documents(ingest, tenant, ((d, roles_for(d, tenant)) for d in docs))
-
-    for tenant, docs in documents.items():
-        retired = sum(1 for d in docs if d.retired_on and d.retired_on <= date.today())
-        print(f"{tenant}: {len(docs)} documents, {retired} retired")
-        for role in TENANT_ROLES[tenant]:
-            print(f"  {role}: {sum(role in roles_for(d, tenant) for d in docs)}")
-    print("Tokens written to data/tokens.json")
+    print("Synthetic users and roles seeded; tokens written to data/tokens.json")
 
 
 if __name__ == "__main__":

@@ -108,6 +108,26 @@ def split_items(text: str) -> dict[str, str]:
     return {item: "\n".join(lines[best[item][0] : best[item][1]]) for item in ITEMS}
 
 
+def _plain(line: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", line.lower())
+
+
+def strip_furniture(body: str, company: str) -> str:
+    """Drop running footers. A bare number goes only when it sits next to one, or ends
+    the section: elsewhere it may be a table value."""
+    lines = body.split("\n")
+    footers = {"tableofcontents", _plain(company)}
+    footer = [_plain(line) in footers for line in lines]
+    kept = []
+    for i, line in enumerate(lines):
+        page_number = re.fullmatch(r"\d{1,3}", line) and (
+            i == len(lines) - 1 or footer[i + 1] or (i > 0 and footer[i - 1])
+        )
+        if not footer[i] and not page_number:
+            kept.append(line)
+    return "\n".join(kept)
+
+
 def pick_filing(submissions: dict, cik: int) -> tuple[str, str]:
     """(URL, filing date) of the 10-K for FISCAL_YEAR in an SEC submissions record."""
     recent = submissions["filings"]["recent"]
@@ -161,6 +181,7 @@ def parse(ticker: str, directory: Path = DIRECTORY) -> list[Document]:
         warnings.warn(f"{ticker}.htm changed since download", stacklevel=2)
     documents = []
     for item, body in split_items(filing_text(content.decode("utf-8", "replace"))).items():
+        body = strip_furniture(body, meta["company"])
         title = f"{meta['company']} 10-K FY{FISCAL_YEAR}, Item {item}: {ITEMS[item][0]}"
         documents.append(
             Document(

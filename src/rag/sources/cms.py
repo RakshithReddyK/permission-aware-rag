@@ -56,8 +56,11 @@ def html_to_text(html: str) -> str:
     soup = BeautifulSoup(" ".join(html.split()), "html.parser")
     for tag in soup.find_all(["br"]):
         tag.replace_with("\n")
-    for tag in soup.find_all(["td", "th"]):
-        tag.append(" ")
+    for cell in soup.find_all(["td", "th"]):
+        # A lone paragraph in a cell must not push a row label off its numbers.
+        if len(blocks := cell.find_all(BLOCK_TAGS)) == 1 and blocks[0].name in ("div", "p"):
+            blocks[0].unwrap()
+        cell.append(" ")
     for tag in soup.find_all(BLOCK_TAGS):
         tag.insert_before("\n")
         tag.append("\n")

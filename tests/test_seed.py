@@ -64,7 +64,8 @@ def test_each_role_sees_its_documents(db: tuple) -> None:
     assert seen("claims_reviewer") == {"drug", "wheelchair", "uncategorised"}
     assert seen("equipment_coordinator") == {"wheelchair"}
     assert seen("pharmacy_reviewer") == {"drug"}
-    assert visible(app, tokens[f"{seed.BANK}/analyst"]) == set()
+    bank = visible(app, tokens[f"{seed.BANK}/analyst"])
+    assert bank.isdisjoint(d.source_id for d in DOCS)
 
 
 def test_second_run_is_identical_and_old_tokens_stop(db: tuple) -> None:

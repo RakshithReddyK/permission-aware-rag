@@ -32,9 +32,11 @@ No quality comparison on our documents exists for any of these.
 - Set `truncation=False`, so over-long text raises an error instead of being cut.
 - API key in `.env`; never logged or traced.
 
-## Check before loading documents
-- Voyage data retention and training terms.
-- Rate limits for an account without a payment method.
+## Data terms (checked 2026-12-22, https://docs.voyageai.com/docs/faq)
+- **Decision:** send data without opting out. Everything in this project is public or synthetic, so it does no harm if Voyage keeps it or trains on it.
+- Opting out needs a payment method and an Admin. It covers content sent after the opt-out; earlier content is deleted only on request.
+- Private or sensitive data: add a payment method and opt out before sending anything, or use a compliant service.
+- Rate limits without a payment method are not stated on the rate limits page, so ingest must handle 429 responses.
 - Free tokens do not apply to the Batch API.
 
 ## Switch when

@@ -33,7 +33,7 @@ def archive(tmp_path: Path) -> Path:
     body = (
         "<h3>Non-covered</h3><p>This is <b>not</b>\r\ncovered &amp; never was.</p>"
         "<ul><li>first</li><li>second<br>third</li></ul>"
-        "<table><tr><td>a</td><td>b</td></tr></table>"
+        "<table><tr><td><div>a</div></td><td><p>b</p></td></tr></table>"
     )
     inner = io.BytesIO()
     with zipfile.ZipFile(inner, "w") as z:

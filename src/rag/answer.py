@@ -1,7 +1,7 @@
 """Answer a question from passages the user may read, with citations, or refuse.
 
-Passages come from rag.retrieve, which has already applied permissions. Nothing here reads
-the database except ask(). Every citation is mapped back to a passage of this request.
+Passages come from rag.retrieve, which has already applied permissions, and every citation
+is mapped back to one of them.
 
     uv run --env-file .env python -m rag.answer demo-bank "your question"
 """
@@ -171,15 +171,6 @@ def make_client() -> anthropic.Anthropic:
     if not os.environ.get("ANTHROPIC_API_KEY", "").strip():
         raise SystemExit("ANTHROPIC_API_KEY is missing in .env")
     return anthropic.Anthropic(timeout=60, max_retries=1)
-
-
-def ask(
-    conn: psycopg.Connection, tenant_id: UUID, user_id: UUID, question: str,
-    client: anthropic.Anthropic,
-) -> Answer:
-    """Embed, retrieve, answer. retrieve() closes its transaction before the model call."""
-    vector = retrieve.embed_question(question)
-    return answer(question, retrieve.retrieve(conn, tenant_id, user_id, vector), client)
 
 
 def render(result: Answer, data_as_of: str | None = None) -> str:

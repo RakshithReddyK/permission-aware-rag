@@ -1,6 +1,6 @@
 # ADR 001: Where tenant and document permissions are enforced
 
-**Status:** accepted, 2026-12-22. Not yet built or tested.
+**Status:** accepted, 2026-12-22. Both layers built and tested, each with the other off (2026-12-23). Full-text and `EXPLAIN` checks still open.
 
 ## Decision
 One retrieval module filters by tenant and document. Postgres row-level security (RLS) enforces both again underneath.
@@ -12,7 +12,7 @@ One retrieval module filters by tenant and document. Postgres row-level security
 ## Design
 - Only the retrieval module queries chunks.
 - The app role does not own the tables and has no `BYPASSRLS`. Tables use `FORCE ROW LEVEL SECURITY`. Migrations use a separate role.
-- Tenant and user are set per transaction. Missing context raises an error, because zero rows would look like a correct "no evidence" refusal. The policy must reject both unset and empty values (typed cast or a helper that raises): a reused connection may return an empty string after a transaction-local setting ends (unverified).
+- Tenant and user are set per transaction. Missing context raises an error, because zero rows would look like a correct "no evidence" refusal. The policy rejects both unset and empty values with a helper that raises, and a test covers a reused connection.
 - Policies read current grants from the database, so revocation applies from the next transaction.
 - Unique and foreign keys include `tenant_id`, because constraint checks bypass RLS.
 - The ingestion worker has its own tenant-scoped role.

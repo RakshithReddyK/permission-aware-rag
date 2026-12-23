@@ -1,6 +1,6 @@
 # ADR 002: Vector search method and table layout
 
-**Status:** accepted, 2026-12-22. Not yet built or tested.
+**Status:** accepted, 2026-12-22. Exact search built (2026-12-23). p95 and `EXPLAIN` not yet measured.
 
 ## Decision
 Exact search over one chunks table, with a B-tree index on `tenant_id`. No vector index.
@@ -8,7 +8,7 @@ Exact search over one chunks table, with a B-tree index on `tenant_id`. No vecto
 ## Constraints
 - ADR 001: every query is filtered by tenant and role.
 - 2 curated tenants on a laptop; about 50 generated tenants in phase 7.
-- Corpus size is not yet measured.
+- Corpus: 658 insurer passages and 867 bank passages.
 
 ## Why
 - Filtering cannot make it miss a nearest match, for any role.

@@ -52,8 +52,9 @@ def admin(pg: str) -> Iterator[psycopg.Connection]:
         cur.execute(
             "INSERT INTO chunks (tenant_id, document_id, ordinal, text, embedding, "
             "embed_model, embed_dim) "
-            "SELECT tenant_id, id, 0, title, %s::vector, 'test', 1024 FROM documents",
-            (VECTOR,),
+            "SELECT tenant_id, id, 0, title, %s::vector, 'test', 1024 FROM documents "
+            "WHERE tenant_id IN (%s, %s)",
+            (VECTOR, A, B),
         )
         yield conn
 

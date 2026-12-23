@@ -55,6 +55,9 @@ CREATE TABLE documents (
     source_id text NOT NULL,
     version integer NOT NULL DEFAULT 1,
     title text NOT NULL,
+    source_url text,
+    effective_on date,
+    retired_on date,  -- retired once this date is today or earlier
     PRIMARY KEY (tenant_id, id),
     UNIQUE (tenant_id, source_id)
 );

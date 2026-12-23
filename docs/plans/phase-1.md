@@ -21,7 +21,7 @@ ADRs 001-003 are written; there is no code yet. Phase 1 builds the smallest end-
 
 ## Design
 **Data.**
-- Insurer: CMS National Coverage Determinations only (about 2 MB CSV). CMS says they carry no procedure codes, so they should avoid the CPT licence; check the Read Me.
+- Insurer: CMS National Coverage Determinations only (about 2 MB CSV). Corrected in step 4: a few policies do mention CPT codes. All are flagged `NCD_AMA` = False and the Read Me states no licence terms; CMS text stays out of the repo.
 - Bank: 2-3 public 10-K filings. Each Item is its own document, so roles can differ.
 - 3 synthetic roles per tenant, one deliberately narrow. Users, roles and permissions are labelled synthetic.
 

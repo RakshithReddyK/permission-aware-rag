@@ -14,7 +14,7 @@ The same question gets different results for different people. Asking *"When is 
 | Equipment coordinator (equipment and prosthetics) | Answer with citations |
 | Pharmacy reviewer (drugs only) | Refused |
 
-**Work in progress.** The command line and a local API work. With Langfuse keys set, each API request is traced (IDs, counts, tokens and cost; no question or document text). Deployment and quality scores are not built yet.
+**Work in progress.** The command line and a local API work. With Langfuse keys set, each API request is traced (IDs, counts, tokens and cost; no question or document text). It runs on a local Kubernetes cluster (`kind`). Quality scores are not built yet.
 
 **The documents are real and public. The tenants, users, roles and permissions are synthetic.** There are no customers, and no affiliation with any organisation named here.
 
@@ -94,6 +94,19 @@ uv run pytest
 uv run ruff check .
 ```
 
+## Run it on Kubernetes (kind)
+
+Needs Docker, `kind`, `kubectl`, and the development database loaded as above: it is the source of the first copy of the data, so a new cluster does not spend an hour embedding.
+
+```sh
+deploy/up.sh                                                # cluster, image, database, data
+uv run --env-file .env python deploy/kube_secrets.py keys   # your API keys, as Kubernetes Secrets
+deploy/up.sh                                                # loading job, then the API
+kubectl --context kind-rag port-forward service/api 8000    # then ask with curl, as above
+```
+
+Remove it with `kind delete cluster --name rag`.
+
 ## Known limits
 
 - **The data can be out of date.** CMS's download can lag its website. The export downloaded 2026-12-26 still holds only the replaced version of the TAVR policy (NCD 20.32), and no longer its end date. The end date is restored by a correction in the code, so the answer says that version ended. A stale policy with no end date cannot be detected.
@@ -111,5 +124,8 @@ Each records the options that were rejected.
 - [Embedding model](docs/adr/003-embedding-model.md)
 - [Tracing](docs/adr/004-tracing.md)
 - [Ingestion](docs/adr/005-ingestion.md)
+- [Cluster data](docs/adr/006-cluster-data.md)
+- [Cluster database logins](docs/adr/007-cluster-database-logins.md)
+- [Health checks](docs/adr/008-health-checks.md)
 
 [Phase 1 plan](docs/plans/phase-1.md)

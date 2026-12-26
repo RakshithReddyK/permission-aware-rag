@@ -1,0 +1,11 @@
+# The database and the API. The loading job is separate (job.yaml): it must run after the
+# data is restored, or it would embed everything from scratch.
+resources:
+  - ../infra/sql
+  - postgres.yaml
+  - api.yaml
+configMapGenerator:
+  - name: role-passwords
+    files: [010_passwords.sh]
+generatorOptions:
+  disableNameSuffixHash: true

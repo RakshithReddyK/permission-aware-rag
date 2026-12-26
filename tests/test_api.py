@@ -154,3 +154,17 @@ def test_database_outage_is_503(
     monkeypatch.setattr(api.app.state.pool, "connection", down)
     reply = post(http, tokens["analyst"])
     assert reply.status_code == 503 and "secret" not in reply.text
+
+
+def test_ready_only_while_the_database_answers(
+    http: TestClient, model: Model, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert http.get("/readyz").json() == {"status": "ready"}
+
+    def down(timeout: float | None = None) -> None:
+        raise PoolTimeout("secret connection details")
+
+    monkeypatch.setattr(api.app.state.pool, "connection", down)
+    reply = http.get("/readyz")
+    assert reply.status_code == 503 and "secret" not in reply.text
+    assert model.calls == 0

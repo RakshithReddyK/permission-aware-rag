@@ -109,6 +109,15 @@ def identity(
     return who
 
 
+# For Kubernetes: can this copy serve a request now? No login, no details, and no call to
+# Voyage or Claude. A database error becomes the 503 above.
+@app.get("/readyz")
+def ready(request: Request) -> dict[str, str]:
+    with request.app.state.pool.connection(timeout=1) as conn:
+        conn.execute("SELECT 1")
+    return {"status": "ready"}
+
+
 def _usage(input_tokens: int, output_tokens: int) -> dict[str, Any]:
     return {
         "usage_details": {"input": input_tokens, "output": output_tokens},

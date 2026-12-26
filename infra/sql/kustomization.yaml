@@ -1,0 +1,6 @@
+# So deploy/ can use the schema without a copy of it.
+configMapGenerator:
+  - name: schema
+    files: [001_init.sql]
+generatorOptions:
+  disableNameSuffixHash: true

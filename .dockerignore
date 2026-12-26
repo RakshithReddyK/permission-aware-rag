@@ -1,0 +1,6 @@
+# Allow list: nothing else reaches the image build, so no .env, data or git history.
+*
+!pyproject.toml
+!uv.lock
+!src
+**/__pycache__

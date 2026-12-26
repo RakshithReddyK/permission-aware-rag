@@ -1,0 +1,27 @@
+# Loads documents (ADR 005). Safe to re-run: unchanged documents are not embedded again.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ingest
+spec:
+  backoffLimit: 1
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001}
+      containers:
+        - name: ingest
+          image: rag:phase1
+          imagePullPolicy: IfNotPresent
+          securityContext: {allowPrivilegeEscalation: false}
+          command: [sh, -c, "python -m rag.sources.sec && python -m rag.ingest"]
+          env:
+            - {name: DATABASE_INGEST_URL, value: host=postgres dbname=postgres user=ingest}
+            - {name: PGPASSWORD, valueFrom: {secretKeyRef: {name: db-ingest, key: password}}}
+            - {name: VOYAGE_API_KEY, valueFrom: {secretKeyRef: {name: api-keys, key: VOYAGE_API_KEY, optional: true}}}
+            - {name: SEC_USER_AGENT, valueFrom: {secretKeyRef: {name: api-keys, key: SEC_USER_AGENT}}}
+          volumeMounts:
+            - {name: downloads, mountPath: /app/data}
+      volumes:
+        - {name: downloads, emptyDir: {}}

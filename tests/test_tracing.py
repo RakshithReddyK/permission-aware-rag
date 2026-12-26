@@ -132,6 +132,11 @@ def test_bad_token_is_traced_without_the_token(
     assert_no_text(spans, "wrong-token-value")
 
 
+def test_health_checks_are_not_traced(exported, http: TestClient) -> None:  # noqa: F811
+    assert http.get("/readyz").status_code == 200
+    assert exported() == {}
+
+
 def test_no_keys_means_no_tracing(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("LANGFUSE_PUBLIC_KEY", raising=False)
     assert make_client() is None

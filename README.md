@@ -96,7 +96,7 @@ uv run ruff check .
 
 ## Known limits
 
-- **The data can be out of date.** CMS's download can lag its website. On 2026-12-23 it still held only the ended version of the TAVR policy (NCD 20.32). The answer says that version ended, but a stale policy with no end date cannot be detected.
+- **The data can be out of date.** CMS's download can lag its website. The export downloaded 2026-12-26 still holds only the replaced version of the TAVR policy (NCD 20.32), and no longer its end date. The end date is restored by a correction in the code, so the answer says that version ended. A stale policy with no end date cannot be detected.
 - **Cited does not mean checked.** A citation shows which passage was used, not that every sentence is supported by it. Unsupported sentences have been seen in live runs ([observed failures](evals/observed-failures.md)).
 - **No measured quality yet.** A 30-question evaluation set is planned for this phase.
 - **Public and synthetic data only.** Questions and passages are sent to Voyage and Anthropic.

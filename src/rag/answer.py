@@ -17,7 +17,6 @@ import psycopg
 
 from rag import retrieve, seed
 from rag.retrieve import Passage
-from rag.sources import cms
 
 MODEL = "claude-haiku-5-5"
 MAX_TOKENS = 4000  # thinking counts against this too
@@ -42,6 +41,7 @@ class Citation:
     url: str | None
     quote: str
     version_ended_on: date | None  # set only once the date has passed
+    source_downloaded_on: date | None = None
 
 
 @dataclass(frozen=True)
@@ -65,6 +65,12 @@ class Answer:
     @property
     def refused(self) -> bool:
         return self.reason is not None
+
+    @property
+    def source_downloaded_on(self) -> date | None:
+        """Oldest download date among the cited sources: they may lag the publisher."""
+        dates = [c.source_downloaded_on for s in self.segments for c in s.citations]
+        return min((d for d in dates if d), default=None)
 
     @property
     def text(self) -> str:
@@ -124,7 +130,8 @@ def _citations(raw: list | None, passages: list[Passage], today: date) -> tuple[
             continue
         found.append(
             Citation(passage.chunk_id, passage.source_id, passage.title, passage.source_url,
-                     "\n".join(lines[start:end]), _ended(passage, today))
+                     "\n".join(lines[start:end]), _ended(passage, today),
+                     passage.source_downloaded_on)
         )
     return tuple(found)
 
@@ -189,7 +196,7 @@ def make_client() -> anthropic.Anthropic:
     return anthropic.Anthropic(timeout=60, max_retries=1)
 
 
-def render(result: Answer, data_as_of: str | None = None) -> str:
+def render(result: Answer) -> str:
     sources: list[str] = []
     text = ""
     for segment in result.segments:
@@ -204,8 +211,8 @@ def render(result: Answer, data_as_of: str | None = None) -> str:
             numbers.append(sources.index(label) + 1)
         text += segment.text + "".join(f"[{n}]" for n in sorted(set(numbers)))
     listed = "".join(f"\n  [{n}] {label}" for n, label in enumerate(sources, 1))
-    if data_as_of and sources:
-        listed += f"\n  CMS export downloaded {data_as_of}; it may lag the CMS website"
+    if downloaded := result.source_downloaded_on:  # only CMS documents carry one
+        listed += f"\n  CMS export downloaded {downloaded.isoformat()}; it may lag the CMS website"
     return text + listed
 
 
@@ -228,8 +235,7 @@ def main() -> None:
             except AnswerFailed as error:
                 print(f"===== {name}\nFAILED: {error}")
                 continue
-            as_of = cms.data_as_of() if tenant == seed.INSURER else None
-            print(f"===== {name}\n{render(result, as_of)}")
+            print(f"===== {name}\n{render(result)}")
             print(f"  ({result.reason or 'answered'}; {result.input_tokens} in, "
                   f"{result.output_tokens} out, ${result.cost:.5f})")
 

@@ -28,6 +28,10 @@ SECTIONS = [
     ("Cross references", "xref_txt"),
     ("Other", "othr_txt"),
 ]
+# (NCD_id, version) -> end date the export should carry. The 2026-12-26 export dropped TAVR's
+# (NCD 20.32) without adding the replacement; the date is from the 2026-12-22 export and matches
+# the live page, which shows a version effective that day. Unused once CMS exports that version.
+END_DATE_CORRECTIONS = {("355", "2"): date(2026, 9, 10)}
 
 
 def download(directory: Path = DIRECTORY, refresh: bool = False) -> Path:
@@ -54,18 +58,6 @@ def download(directory: Path = DIRECTORY, refresh: bool = False) -> Path:
             json.dumps({"sha256": digest, "downloaded": datetime.now(UTC).date().isoformat()})
         )
     return archive
-
-
-def mark_loaded(directory: Path = DIRECTORY) -> None:
-    """Call once the database holds this download, so the date shown is not ahead of it."""
-    downloaded = json.loads((directory / "ncd.meta.json").read_text())["downloaded"]
-    (directory / "loaded.json").write_text(json.dumps({"downloaded": downloaded}))
-
-
-def data_as_of(directory: Path = DIRECTORY) -> str | None:
-    """Download date of the CMS data the database holds."""
-    loaded = directory / "loaded.json"
-    return json.loads(loaded.read_text())["downloaded"] if loaded.exists() else None
 
 
 def html_to_text(html: str) -> str:
@@ -108,6 +100,10 @@ def parse(archive: Path) -> list[Document]:
     csv.field_size_limit(10**8)
     with zipfile.ZipFile(archive) as outer:
         inner = zipfile.ZipFile(io.BytesIO(outer.read("ncd_csv.zip")))
+    record = archive.with_name("ncd.meta.json")  # written by download()
+    downloaded = (
+        date.fromisoformat(json.loads(record.read_text())["downloaded"]) if record.exists() else None
+    )
 
     def rows(name: str) -> list[dict[str, str]]:
         return list(csv.DictReader(io.StringIO(inner.read(name).decode("utf-8"))))
@@ -123,6 +119,7 @@ def parse(archive: Path) -> list[Document]:
         title = f"NCD {r['NCD_mnl_sect']}: {html_to_text(r['NCD_mnl_sect_title'])}"
         found = frozenset(categories.get((r["NCD_id"], r["NCD_vrsn_num"]), ()))
         effective, ended = _day(r["NCD_efctv_dt"]), _day(r["NCD_trmntn_dt"])
+        ended = ended or END_DATE_CORRECTIONS.get((r["NCD_id"], r["NCD_vrsn_num"]))
         parts = [title]
         if ended:
             parts.append(f"Termination date: {ended.isoformat()}")
@@ -141,6 +138,7 @@ def parse(archive: Path) -> list[Document]:
                 effective_on=effective,
                 version_ended_on=ended,
                 categories=found,
+                source_downloaded_on=downloaded,
             )
         )
     return documents

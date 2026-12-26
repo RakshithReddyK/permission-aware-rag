@@ -224,8 +224,6 @@ def main() -> None:
     with psycopg.connect(url, autocommit=True) as conn:
         for tenant, documents in sources.items():
             result = ingest_tenant(conn, tenant, documents)
-            if tenant == seed.INSURER:
-                cms.mark_loaded()
             with conn.transaction():
                 _set_tenant(conn, tenant)
                 (stored, passages) = conn.execute(

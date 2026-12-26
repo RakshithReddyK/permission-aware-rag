@@ -4,6 +4,7 @@ import hashlib
 import json
 from collections.abc import Iterator
 from dataclasses import replace
+from datetime import date
 
 import httpx
 import psycopg
@@ -82,6 +83,19 @@ def test_rerun_embeds_nothing_and_title_goes_to_the_embedding_only(db: tuple, pg
     again = Fake()
     result = ingest.ingest_tenant(conn, seed.INSURER, docs, again)
     assert again.inputs == [] and result == {"embedded": 0, "unchanged": 2, "deleted": 0}
+
+
+def test_newer_download_updates_the_date_without_embedding(db: tuple) -> None:
+    admin, conn, _ = db
+    for day in (date(2026, 12, 1), date(2026, 12, 22)):
+        fake = Fake()
+        doc = replace(_doc("a", "alpha"), source_downloaded_on=day)
+        ingest.ingest_tenant(conn, seed.INSURER, [doc], fake)
+    stored = admin.execute(
+        "SELECT source_downloaded_on FROM documents WHERE source_id = 'a' AND tenant_id = %s",
+        (seed.stable_id(seed.INSURER),),
+    ).fetchone()
+    assert (stored, fake.inputs) == ((date(2026, 12, 22),), [])
 
 
 def test_each_passage_keeps_its_own_vector(db: tuple, monkeypatch: pytest.MonkeyPatch) -> None:

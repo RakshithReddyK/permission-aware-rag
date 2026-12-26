@@ -33,6 +33,7 @@ class Passage:
     ordinal: int
     text: str
     distance: float  # cosine: 0 is identical
+    source_downloaded_on: date | None = None
 
 
 class EmbeddingUnavailable(Exception):
@@ -70,7 +71,7 @@ def embed_question(question: str) -> list[float]:
 # of the user's roles must still appear once.
 _SEARCH = """
 SELECT c.id, d.source_id, d.title, d.source_url, d.version_ended_on, c.ordinal, c.text,
-       c.embedding <=> %(question)s::vector AS distance
+       c.embedding <=> %(question)s::vector AS distance, d.source_downloaded_on
 FROM chunks c
 JOIN documents d ON d.tenant_id = c.tenant_id AND d.id = c.document_id
 WHERE c.tenant_id = %(tenant)s

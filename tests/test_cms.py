@@ -2,6 +2,7 @@
 
 import csv
 import io
+import json
 import zipfile
 from datetime import date
 from pathlib import Path
@@ -74,6 +75,16 @@ def test_parse_keeps_structure(archive: Path) -> None:
     assert "Termination date: 2021-06-30" in gadget.text
 
 
+def test_missing_end_date_is_restored(archive: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        cms, "END_DATE_CORRECTIONS", {("1", "2"): date(2026, 9, 10), ("2", "2"): date(2000, 1, 1)}
+    )
+    widget, gadget = cms.parse(archive)
+    assert widget.version_ended_on == date(2026, 9, 10)
+    assert "Termination date: 2026-09-10" in widget.text
+    assert gadget.version_ended_on == date(2021, 6, 30)  # a date in the export wins
+
+
 def test_download_reuses_local_copy_and_warns_on_change(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -100,8 +111,7 @@ def test_refresh_keeps_the_old_copy_if_the_download_is_bad(
     directory = archive.parent
     good = archive.read_bytes()
     cms.download(directory)
-    cms.mark_loaded(directory)
-    loaded = cms.data_as_of(directory)
+    record = (directory / "ncd.meta.json").read_text()
 
     def bad(*args: object, **kwargs: object) -> httpx.Response:
         return httpx.Response(200, content=b"<html>error</html>", request=httpx.Request("GET", "x:/"))
@@ -109,4 +119,6 @@ def test_refresh_keeps_the_old_copy_if_the_download_is_bad(
     monkeypatch.setattr(cms.httpx, "get", bad)
     with pytest.raises(zipfile.BadZipFile):
         cms.download(directory, refresh=True)
-    assert archive.read_bytes() == good and cms.data_as_of(directory) == loaded
+    assert archive.read_bytes() == good and (directory / "ncd.meta.json").read_text() == record
+    downloaded = date.fromisoformat(json.loads(record)["downloaded"])
+    assert {d.source_downloaded_on for d in cms.parse(archive)} == {downloaded}

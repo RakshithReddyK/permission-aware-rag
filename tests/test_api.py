@@ -1,8 +1,8 @@
 """The API against a real Postgres. Embedding and model calls are faked: no network."""
 
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import date
-from uuid import UUID
 
 import psycopg
 import pytest
@@ -53,7 +53,10 @@ def tokens(pg: str) -> Iterator[dict[str, str]]:
         clean = "DELETE FROM documents WHERE tenant_id = ANY(%s)"
         admin.execute(clean, (demo,))
         for tenant, docs in ((seed.INSURER, INSURER_DOCS), (seed.BANK, BANK_DOCS)):
-            ingest.ingest_tenant(writer, tenant, [_doc(*d) for d in docs.items()], _embed)
+            # Only the insurer's documents come from a dated export.
+            day = date(2026, 12, 22) if tenant == seed.INSURER else None
+            documents = [replace(_doc(*d), source_downloaded_on=day) for d in docs.items()]
+            ingest.ingest_tenant(writer, tenant, documents, _embed)
         yield {name.split("/")[1]: token for name, token in issued.items()}
         admin.execute(clean, (demo,))
 
@@ -64,7 +67,6 @@ def http(pg: str, model: Model, monkeypatch: pytest.MonkeyPatch) -> Iterator[Tes
     monkeypatch.setattr(answer, "make_client", lambda: model)
     monkeypatch.setattr(tracing, "make_client", lambda: None)  # tests never send traces
     monkeypatch.setattr(retrieve, "embed_question", lambda question: QUESTION)
-    monkeypatch.setattr(api.cms, "data_as_of", lambda: "2026-12-22")
     with TestClient(api.app) as client:
         yield client
 
@@ -118,10 +120,6 @@ def test_reply_hides_internals_and_refusal_reason(
     }
 
 
-def test_export_date_only_with_cms_sources(http: TestClient, tokens: dict) -> None:
-    assert post(http, tokens["analyst"]).json()["cms_export_downloaded"] is None
-
-
 def test_outage_is_503_not_a_refusal(
     http: TestClient, tokens: dict, model: Model, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -142,13 +140,9 @@ def test_ended_version_is_in_the_citation(http: TestClient, tokens: dict) -> Non
     assert cite["version_ended_on"] == "2020-01-01"
 
 
-def test_export_date_is_sent_with_a_cms_source(
-    http: TestClient, tokens: dict, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    cite = answer.Citation(UUID(int=1), "ncd-1", "t", None, "q", date(2020, 1, 1))
-    cited = answer.Answer((answer.Segment("Claim.", (cite,)),), None)
-    monkeypatch.setattr(answer, "answer", lambda *args: cited)
-    assert post(http, tokens["analyst"]).json()["cms_export_downloaded"] == "2026-12-22"
+def test_export_date_comes_from_the_cited_document(http: TestClient, tokens: dict) -> None:
+    assert post(http, tokens["equipment_coordinator"]).json()["cms_export_downloaded"] == "2026-12-22"
+    assert post(http, tokens["analyst"]).json()["cms_export_downloaded"] is None
 
 
 def test_database_outage_is_503(

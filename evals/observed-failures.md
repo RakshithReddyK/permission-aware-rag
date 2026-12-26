@@ -16,3 +16,6 @@ Step 8, 2026-12-23, `claude-haiku-5-5`, effort low, prompt version 1. One run ea
 - **Wheelchair through the API, prompt version 2, one live run (2026-12-23):** access behaved as expected (two roles answered with citations, pharmacy refused).
   - `equipment_coordinator`: "Each document lists its last review date" is uncited, and no review date was found in the stored NCD 280.1. The date it gave (May 16, 2023) does appear in NCD 280.16.
   - Both answers say the full NCD 280.3 criteria are not in the results. The database holds NCD 280.3 in 5 passages: check how many reach the top 10 (recall).
+
+## Source data: a newer export removed an end date (2026-12-26)
+The export downloaded 2026-12-26 differs from the 2026-12-22 one in one policy: NCD 20.32 (TAVR) version 2 lost its end date (2026-09-10). It still holds no newer version, while the live CMS page shows a version effective 2026-09-10. Loading it would present replaced rules as current with no warning. Fixed the same day: `cms.END_DATE_CORRECTIONS` restores the date, after which all 357 documents parse the same as before, and the export was loaded. Nothing detects this automatically for other policies; comparing exports before loading found it.

@@ -14,3 +14,4 @@ class Document:
     effective_on: date | None
     version_ended_on: date | None
     categories: frozenset[str]
+    source_downloaded_on: date | None = None

@@ -22,7 +22,6 @@ from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, ConfigDict, Field
 
 from rag import answer, retrieve, seed, tracing
-from rag.sources import cms
 
 
 @asynccontextmanager
@@ -89,7 +88,7 @@ class Reply(BaseModel):
 
     refused: bool
     segments: list[Segment]
-    cms_export_downloaded: str | None = None  # may lag the CMS website
+    cms_export_downloaded: date | None = None  # may lag the CMS website
 
 
 def identity(
@@ -180,9 +179,8 @@ def ask(
         )
         for segment in result.segments
     ]
-    from_cms = any(c.source_id.startswith("ncd-") for s in segments for c in s.citations)
     return Reply(
         refused=result.refused,
         segments=segments,
-        cms_export_downloaded=cms.data_as_of() if from_cms else None,
+        cms_export_downloaded=result.source_downloaded_on,
     )

@@ -58,6 +58,7 @@ CREATE TABLE documents (
     source_url text,
     effective_on date,
     version_ended_on date,  -- this version ended; a newer one may exist
+    source_downloaded_on date,  -- when the export it was loaded from was downloaded
     PRIMARY KEY (tenant_id, id),
     UNIQUE (tenant_id, source_id)
 );

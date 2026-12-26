@@ -1,5 +1,6 @@
 """Citations and refusals, with a fake client that returns real SDK types: no network."""
 
+from dataclasses import replace
 from datetime import date
 from uuid import UUID
 
@@ -120,9 +121,15 @@ def test_source_list_warns_about_ended_version(ended: date | None, shown: bool) 
 
 
 def test_data_date_is_shown_only_with_sources() -> None:
-    answered = ask(Client(_text("Claim.", _cite())))
-    assert "CMS export downloaded 2026-12-22; it may lag" in module.render(answered, "2026-12-22")
-    assert "CMS export" not in module.render(ask(Client(_text("NOT_FOUND"))), "2026-12-22")
+    old, new = date(2026, 12, 1), date(2026, 12, 22)
+    passages = (
+        replace(_passage(0), source_downloaded_on=new),
+        replace(_passage(1), source_downloaded_on=old),
+    )
+    both = ask(Client(_text("Claim.", _cite(0), _cite(1))), *passages)
+    assert "CMS export downloaded 2026-12-01; it may lag" in module.render(both)
+    assert "CMS export" not in module.render(ask(Client(_text("Claim.", _cite()))))
+    assert "CMS export" not in module.render(ask(Client(_text("NOT_FOUND")), *passages))
 
 
 def test_request_shape_and_ended_label() -> None:

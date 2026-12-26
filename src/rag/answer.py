@@ -57,6 +57,8 @@ class Answer:
     chunk_ids: tuple[UUID, ...] = ()
     input_tokens: int = 0
     output_tokens: int = 0
+    citations_returned: int = 0  # by the model
+    citations_rejected: int = 0  # pointed outside what we sent, so dropped
     model: str = field(default=MODEL)
     prompt_version: str = field(default=PROMPT_VERSION)
 
@@ -74,7 +76,14 @@ class Answer:
 
 
 class AnswerFailed(Exception):
-    """The model call did not produce a usable response. Not a refusal."""
+    """The model call did not produce a usable response. Not a refusal.
+
+    The message holds no request text. Token counts are set when the call was billed.
+    """
+
+    def __init__(self, message: str, input_tokens: int = 0, output_tokens: int = 0) -> None:
+        super().__init__(message)
+        self.input_tokens, self.output_tokens = input_tokens, output_tokens
 
 
 def _lines(passage: Passage) -> list[str]:
@@ -154,12 +163,19 @@ def answer(
     if response.stop_reason == "refusal":
         return _refuse("model_refusal", **seen)
     if response.stop_reason != "end_turn":
-        raise AnswerFailed(f"model stopped early ({response.stop_reason})")
+        raise AnswerFailed(
+            f"model stopped early ({response.stop_reason})",
+            response.usage.input_tokens,
+            response.usage.output_tokens,
+        )
     segments = tuple(
         Segment(block.text, _citations(block.citations, passages, today))
         for block in response.content
         if block.type == "text"
     )
+    returned = sum(len(b.citations or []) for b in response.content if b.type == "text")
+    seen["citations_returned"] = returned
+    seen["citations_rejected"] = returned - sum(len(s.citations) for s in segments)
     if NOT_FOUND in "".join(s.text for s in segments):
         return _refuse("not_found", **seen)
     if not any(s.citations for s in segments):

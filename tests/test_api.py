@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from psycopg_pool import PoolTimeout
 from test_retrieve import BANK_DOCS, INSURER_DOCS, QUESTION, _doc, _embed
 
-from rag import answer, api, ingest, retrieve, seed
+from rag import answer, api, ingest, retrieve, seed, tracing
 
 
 class Model:
@@ -62,6 +62,7 @@ def tokens(pg: str) -> Iterator[dict[str, str]]:
 def http(pg: str, model: Model, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     monkeypatch.setenv("DATABASE_APP_URL", f"{pg} user=app")
     monkeypatch.setattr(answer, "make_client", lambda: model)
+    monkeypatch.setattr(tracing, "make_client", lambda: None)  # tests never send traces
     monkeypatch.setattr(retrieve, "embed_question", lambda question: QUESTION)
     monkeypatch.setattr(api.cms, "data_as_of", lambda: "2026-12-22")
     with TestClient(api.app) as client:

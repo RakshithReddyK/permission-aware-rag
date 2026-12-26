@@ -1,32 +1,31 @@
 # ADR 004: Where traces go
 
-**Status:** (`src/rag/tracing.py`)
+I send traces to Langfuse Cloud on its free plan.
 
-## Decision
-Langfuse Cloud, free plan.
+I chose this on 2026-12-22, and the code is in `src/rag/tracing.py`.
 
-## Why
-The [self-hosted minimums](https://langfuse.com/self-hosting/configuration/scaling) add up to about 21 GiB. The laptop has 18 GB and Docker has about 8.
+I'd have preferred to host Langfuse myself, but its [stated minimums](https://langfuse.com/self-hosting/configuration/scaling) add up to about 21 GiB. My laptop has 18 GB and Docker gets about 8.
 
-## Rejected
-Self-hosting Langfuse.
+## What goes into a trace
 
-## Rules
-Traces carry IDs, counts, tokens, cost, prompt version and refusal reason. No passage or question text.
+IDs, counts, tokens, cost, the prompt version and the reason for a refusal. No question, document or answer text.
 
-## Free-plan limits
-From the [pricing page](https://langfuse.com/pricing), read 2026-12-24: 50,000 units a month, 30 days of data access, 1,000 ingestion requests a minute, no card.
-Each trace and each observation is one unit. Live run, 2026-12-25: three requests (two through the model, one bad token) made 3 traces and 12 observations, 15 units.
-A request that gets past login is 6 units, so about 8,300 requests a month; a bad token is 3.
-Traces disappear after 30 days, so evaluation evidence has to be saved in the repo.
+## How I make sure of that
 
-## How the rules are enforced
-- Spans are made with explicit parents and record only an error's type name. OpenTelemetry's usual context manager also records the exception message and stack trace.
-- A private tracer provider and a filter mean spans from other libraries are not exported.
-- `tests/test_tracing.py` checks the exported spans for question, passage, answer, token and exception text.
+- Each step records only the type of an error. OpenTelemetry's usual approach also saves the error message and stack trace, which can contain what the user typed.
+- A private tracer and a filter stop other libraries' data being sent.
+- `tests/test_tracing.py` reads what would be sent and looks for question, document, answer, token and error text.
 
-## Not traced
-Voyage token counts, and the command-line tools.
+Voyage's token counts and the command-line tools aren't traced.
 
-## Switch when
-Trace data may not leave the machine or cloud account: self-host on a larger machine.
+## Free plan limits
+
+From the [pricing page](https://langfuse.com/pricing), read on 2026-12-24: 50,000 units a month, 30 days of history, 1,000 ingestion requests a minute, no card.
+
+Each trace and each step in it is one unit. In a live run on 2026-12-25, three requests (two that reached the model and one with a bad token) used 15 units. A logged-in request is 6 units, so about 8,300 requests a month. A bad token is 3.
+
+Because traces disappear after 30 days, any evidence I want to keep for evaluations has to be saved in the repo.
+
+## When I'd change it
+
+If trace data couldn't leave my machine or cloud account, I'd host Langfuse myself on a bigger machine.

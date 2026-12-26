@@ -1,45 +1,43 @@
 # ADR 002: Vector search method and table layout
 
-**Status:** accepted, 2026-12-22. Exact search built (2026-12-23). p95 and `EXPLAIN` not yet measured.
+I use exact search over a single passages table, with an ordinary index on `tenant_id` and no vector index.
 
-## Decision
-Exact search over one chunks table, with a B-tree index on `tenant_id`. No vector index.
+I chose this on 2026-12-22 and built it on 2026-12-23. I haven't measured p95 or looked at `EXPLAIN` yet.
 
-## Constraints
-- ADR 001: every query is filtered by tenant and role.
-- 2 curated tenants on a laptop; about 50 generated tenants in phase 7.
-- Corpus: 658 insurer passages and 867 bank passages.
+Every query is filtered by tenant and role (ADR 001). Today that means two tenants on a laptop, with 658 insurer passages and 867 bank passages. Phase 7 adds about 50 generated tenants.
 
 ## Why
-- Filtering cannot make it miss a nearest match, for any role.
-- It is the baseline any later index is measured against.
-- Index error stays out of the phase 3 ablation.
 
-## Options rejected
-| Option | Why rejected |
+- Filtering can't make exact search miss a nearest match, whatever the role.
+- It gives me a baseline to judge any later index against.
+- It keeps index error out of the phase 3 experiments, where I want to see what each retrieval change adds.
+
+## What else I considered
+
+| Option | Why not |
 |---|---|
-| One shared HNSW index | Can lose results: tenants affect each other, and narrow roles can get too few |
-| Partition by tenant, HNSW on each | Setup not yet justified. It fixes interference between tenants, not narrow roles within one. Planned next step |
+| One shared HNSW index | It can lose results: tenants affect each other, and narrow roles can get too few |
+| Partition by tenant, with HNSW on each | Not worth the setup yet. It stops tenants interfering with each other but doesn't help a narrow role inside one. This is my likely next step |
 
-## Against this choice
-- pgvector says exact search suits [filters that match a small share of rows](https://github.com/pgvector/pgvector#filtering). With two tenants each may match about half, so the choice rests on the corpus being small (a guess).
-- pgvector recommends [partitioning or separate tables](https://github.com/pgvector/pgvector#multitenancy) for tenant isolation.
-- HNSW is the usual starting point in practice ([AWS Aurora guide](https://aws.amazon.com/blogs/database/self-managed-multi-tenant-vector-search-with-amazon-aurora-postgresql/)).
+## The case against my choice
 
-## Switch when (proposed threshold)
-Retrieval p95 above 500 ms as the app role, on the largest tenant with its broadest role, and `EXPLAIN` shows vector search is the cause. Then move to partitioned HNSW and measure recall per role. This needs a new partitioned table and a copy or re-ingest (likely; not checked). ADR 001's tenant-scoped keys help.
+- pgvector says exact search suits [filters that match a small share of rows](https://github.com/pgvector/pgvector#filtering). With two tenants, each filter may match about half, so I'm relying on the data being small. That's a guess.
+- pgvector recommends [partitioning or separate tables](https://github.com/pgvector/pgvector#multitenancy) to isolate tenants.
+- HNSW is where most people start ([AWS Aurora guide](https://aws.amazon.com/blogs/database/self-managed-multi-tenant-vector-search-with-amazon-aurora-postgresql/)).
 
-## Two meanings of recall
-- **Against exact search:** what an index loses. It is 1.0 by definition here, so only ADR 001's p95 trigger applies for now.
-- **Recall@10 against labeled questions:** whether retrieval finds the right chunk. It can still be poor.
+## When I'd change it
 
-## At 10x
-Likely: the largest tenant's chunk count combined with concurrent queries breaks first.
+If retrieval p95 goes over 500 ms for the broadest role on the largest tenant, and `EXPLAIN` shows vector search is the reason, I'd move to HNSW partitioned by tenant and measure recall for each role. I expect that to need a new table and a copy or reload of the data, though I haven't checked. The tenant-scoped keys from ADR 001 should help.
 
-## Phase 1 checks
-- Count chunks per tenant.
+The number I expect to break first at scale is latency: the largest tenant's passage count combined with many queries at once.
+
+## Two different kinds of recall
+
+- **Against exact search:** what an index loses. Today it's 1.0 by definition, so only the latency trigger applies.
+- **Recall@10 on labelled questions:** whether search finds the right passage at all. This can still be poor, and it's what the evaluations will measure.
+
+## Still to check
+
+- Passage counts per tenant.
 - p95 and `EXPLAIN (ANALYZE, BUFFERS)` as the app role.
-- Pin the pgvector version (1.0.0 was released 2026-12-08).
-
-## Interview answer
-"I started with exact search because my corpus was small and permission filtering couldn't cause missed matches. I'd move to HNSW partitioned by tenant when p95 passed my limit, and check recall for each role."
+- The pgvector version stays pinned (1.0.0 came out on 2026-12-08).

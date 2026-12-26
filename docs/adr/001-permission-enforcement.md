@@ -1,57 +1,50 @@
 # ADR 001: Where tenant and document permissions are enforced
 
-**Status:** accepted, 2026-12-22. Both layers built and tested, each with the other off (2026-12-23). Full-text and `EXPLAIN` checks still open.
+I check permissions twice. One retrieval module filters by tenant and document, and Postgres row-level security (RLS) applies the same rules again underneath. If I get the query wrong, the database still holds the line.
 
-## Decision
-One retrieval module filters by tenant and document. Postgres row-level security (RLS) enforces both again underneath.
+I settled on this on 2026-12-22. Both layers are built, and by 2026-12-23 each had been tested with the other switched off. I still have to check `EXPLAIN` output, and full-text search once I add it.
 
-## Constraints
-- 3 or more roles per tenant with different document access.
-- One developer, no security reviewer. Users, roles and permissions are synthetic.
+The setup I was designing for: each tenant has at least three roles that see different documents, and I'm working alone with nobody reviewing the security. The users, roles and permissions are all synthetic.
 
-## Design
-- Only the retrieval module queries chunks.
-- The app role does not own the tables and has no `BYPASSRLS`. Tables use `FORCE ROW LEVEL SECURITY`. Migrations use a separate role.
-- Tenant and user are set per transaction. Missing context raises an error, because zero rows would look like a correct "no evidence" refusal. The policy rejects both unset and empty values with a helper that raises, and a test covers a reused connection.
-- Policies read current grants from the database, so revocation applies from the next transaction.
-- Unique and foreign keys include `tenant_id`, because constraint checks bypass RLS.
-- The ingestion worker has its own tenant-scoped role.
+## How it works
 
-## Options rejected
-| Option | Why rejected |
+- Only the retrieval module queries passages.
+- The app's database role doesn't own the tables and can't bypass RLS. Every table uses `FORCE ROW LEVEL SECURITY`, and schema changes run under a different role.
+- Tenant and user are set per transaction. If they're missing, the query raises an error. Returning zero rows would be worse, because it looks exactly like an honest "I found nothing". The check rejects empty values as well as unset ones, and a test covers a reused connection.
+- Policies read the current grants, so taking access away applies from the next transaction.
+- Unique and foreign keys include `tenant_id`, because constraint checks ignore RLS.
+- The loading job has its own role, limited to one tenant at a time.
+
+## What else I considered
+
+| Option | Why not |
 |---|---|
-| A: app filters only | One bug leaks across tenants |
-| B-lite: RLS for tenant only | One bug in the retrieval module leaks across roles |
-| C: schema or database per tenant | More migrations and pools; still needs document rules inside each tenant |
+| Filter in the app only | One bug leaks data across tenants |
+| RLS for tenants only | One bug in the retrieval module leaks across roles |
+| A schema or database per tenant | More migrations and connection pools, and I'd still need document rules inside each tenant |
 
-## What production systems do
-Based on vendors' own descriptions, some read only as search excerpts.
-- Document permissions are mostly filtered by access list at query time, in the app or search layer: [Slack AI](https://slack.engineering/how-we-built-slack-ai-to-be-secure-and-private/), [Glean](https://docs.glean.com/security/security-principles), [Azure AI Search](https://learn.microsoft.com/en-us/azure/search/search-security-trimming-for-azure-search), [AWS Bedrock](https://aws.amazon.com/blogs/architecture/secure-multi-tenant-rag-with-amazon-bedrock-and-verified-permissions/).
-- RLS is documented for tenant isolation with pgvector: [AWS](https://aws.amazon.com/blogs/database/self-managed-multi-tenant-vector-search-with-amazon-aurora-postgresql/).
-- I found no company saying it uses RLS for document-level permissions. That part of this design is unconventional.
-- The [Microsoft multitenant RAG guide](https://learn.microsoft.com/en-us/azure/architecture/ai-ml/guide/secure-multitenant-rag) says RLS features are not typically used in multitenant stores because the design has to be built around them. It recommends an API layer as gatekeeper. We do both.
+## How others do it
 
-## Limits
-- RLS trusts the context the app sets. A wrong user ID, or SQL injection that resets it, gets through.
-- RLS does not cover caches, traces, logs or eval datasets.
+This comes from vendors' own descriptions, some of which I only read as search excerpts.
+
+- Most filter document permissions by access list at query time, in the app or the search layer: [Slack AI](https://slack.engineering/how-we-built-slack-ai-to-be-secure-and-private/), [Glean](https://docs.glean.com/security/security-principles), [Azure AI Search](https://learn.microsoft.com/en-us/azure/search/search-security-trimming-for-azure-search), [AWS Bedrock](https://aws.amazon.com/blogs/architecture/secure-multi-tenant-rag-with-amazon-bedrock-and-verified-permissions/).
+- AWS documents RLS for [tenant isolation with pgvector](https://aws.amazon.com/blogs/database/self-managed-multi-tenant-vector-search-with-amazon-aurora-postgresql/).
+- I didn't find any company saying it uses RLS for document-level permissions, so that part of my design is unusual.
+- [Microsoft's multitenant RAG guide](https://learn.microsoft.com/en-us/azure/architecture/ai-ml/guide/secure-multitenant-rag) says RLS isn't typically used in multitenant stores, because you have to design around it, and recommends an API layer as the gatekeeper. I do both.
+
+## What this doesn't protect against
+
+- RLS believes whatever the app tells it. A wrong user ID, or SQL injection that resets it, gets through.
+- It does nothing for caches, traces, logs or evaluation data.
 - Table owners and superusers skip policies by default ([Postgres docs](https://www.postgresql.org/docs/current/ddl-rowsecurity.html)).
 
-## Risks to measure
-- Full-text `@@` may not be leakproof, which could leave its index unused under RLS. Unverified.
-- With an HNSW index, a narrow role can get too few results when the scan limits (`hnsw.max_scan_tuples`, memory) are reached, and before pgvector 1.0 also when iterative scan is off ([pgvector FAQ](https://github.com/pgvector/pgvector#why-are-there-less-results-for-a-query-after-adding-an-hnsw-index)). Pin the version and check its defaults.
+## Things I still need to measure
 
-## Switch when (proposed thresholds)
-- Per-role recall@10 below 0.9 of exact search, or retrieval p95 above 500 ms, and document-level RLS is the measured cause: keep RLS for tenants only.
-- A tenant requires physical separation: option C.
+- Full-text `@@` may not be leakproof, which could stop its index being used under RLS. I haven't verified this.
+- With an HNSW index, a role that sees very little can get too few results once the scan limits are hit ([pgvector FAQ](https://github.com/pgvector/pgvector#why-are-there-less-results-for-a-query-after-adding-an-hnsw-index)). I'd pin the version and check its defaults first.
 
-## At 10x
-Guess: recall and latency for narrow roles break first.
+## When I'd change it
 
-## Phase 1 tests
-- Each layer blocks cross-tenant and cross-role access with the other turned off.
-- A pooled connection that already served a request with context, reused without context, raises an error.
-- A revoked grant is gone on the next request.
-- `EXPLAIN ANALYZE` as the app role; check `pg_proc.proleakproof` for the full-text and vector operators.
+These thresholds are proposals. If document-level RLS turns out to be the cause of per-role recall@10 falling below 0.9 of exact search, or retrieval p95 going over 500 ms, I'd keep RLS for tenants only. If a tenant needed physical separation, I'd give it its own schema or database.
 
-## Interview answer
-"The products I looked at describe filtering by access list at query time. I do that in one retrieval module and add RLS, so a missing or wrong filter alone can't leak data. Both layers still trust the user context, so that has to come from the authenticated session."
+At ten times the size, I expect recall and speed for the narrowest roles to suffer first. That's a guess.

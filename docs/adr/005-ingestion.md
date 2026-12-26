@@ -1,19 +1,17 @@
-# ADR 005: How documents are ingested in phase 1
+# ADR 005: How documents get loaded
 
-**Status:** accepted, 2026-12-22 (phase 1 plan). Not yet built.
+I load documents with a single Kubernetes Job that's safe to run again.
 
-## Decision
-One re-runnable Kubernetes Job.
+I chose this on 2026-12-22, and it's in `deploy/job.yaml`.
 
-## Why
-The corpus is fixed and small, and there are no uploads. Re-running the Job covers retries.
+The documents are a small, fixed set and nobody uploads anything. If a run fails, I run it again, so I don't need a queue and a worker yet.
 
-## Rules
-- Documents are versioned.
-- A new version removes the old chunks in one transaction.
+## How it behaves
 
-## Rejected
-Queue and worker.
+- Each document is stored with its version number.
+- When a document changes, its old passages are replaced in one transaction.
+- Unchanged documents aren't embedded again.
 
-## Switch when
-Users upload documents, or a failed run can no longer simply be re-run.
+## When I'd change it
+
+I'd add a queue and a worker once users upload documents, or when rerunning a failed job stops being good enough.

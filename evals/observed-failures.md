@@ -19,3 +19,8 @@ Step 8, 2026-12-23, `claude-haiku-5-5`, effort low, prompt version 1. One run ea
 
 ## Source data: a newer export removed an end date (2026-12-26)
 The export downloaded 2026-12-26 differs from the 2026-12-22 one in one policy: NCD 20.32 (TAVR) version 2 lost its end date (2026-09-10). It still holds no newer version, while the live CMS page shows a version effective 2026-09-10. Loading it would present replaced rules as current with no warning. Fixed the same day: `cms.END_DATE_CORRECTIONS` restores the date, after which all 357 documents parse the same as before, and the export was loaded. Nothing detects this automatically for other policies; comparing exports before loading found it.
+
+## Cyber-risk question in the cluster, prompt version 2, one live run (2026-12-26)
+"What does Western Alliance say about the risk of cyberattacks?" Access behaved as expected: `risk_officer` cited Item 1A, `analyst` cited only Item 7, the insurer user was refused.
+- `analyst` got an answer that ends by saying the company's own view is likely in Item 1A "Risk Factors", a section this user cannot read. No Item 1A text was retrieved, and 10-K structure is public, but the prompt says not to guess about documents that were not given. Check in phase 4.
+- Both answers contain claims in uncited sentences. Check what share of each answer is cited.
